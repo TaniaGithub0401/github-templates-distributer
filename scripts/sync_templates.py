@@ -239,21 +239,16 @@ def merge_keyed_list(
     for item in existing:
         if not isinstance(item, dict) or key not in item:
             raise ValueError(
-                f"Expected list item with key '{key}' at: "
-                f"{'.'.join(path)}"
+                f"Expected list item with key '{key}' at: " f"{'.'.join(path)}"
             )
 
         identity = item[key]
 
         if not isinstance(identity, str):
-            raise ValueError(
-                f"Expected string identity at: {'.'.join(path)}"
-            )
+            raise ValueError(f"Expected string identity at: {'.'.join(path)}")
 
         if identity in existing_items:
-            raise ValueError(
-                f"Duplicate list identity: {identity}"
-            )
+            raise ValueError(f"Duplicate list identity: {identity}")
 
         existing_items[identity] = item
 
@@ -262,21 +257,16 @@ def merge_keyed_list(
     for item in central:
         if not isinstance(item, dict) or key not in item:
             raise ValueError(
-                f"Expected list item with key '{key}' at: "
-                f"{'.'.join(path)}"
+                f"Expected list item with key '{key}' at: " f"{'.'.join(path)}"
             )
 
         identity = item[key]
 
         if not isinstance(identity, str):
-            raise ValueError(
-                f"Expected string identity at: {'.'.join(path)}"
-            )
+            raise ValueError(f"Expected string identity at: {'.'.join(path)}")
 
         if identity in central_identities:
-            raise ValueError(
-                f"Duplicate central list identity: {identity}"
-            )
+            raise ValueError(f"Duplicate central list identity: {identity}")
 
         central_identities.add(identity)
 
@@ -356,8 +346,7 @@ def merge_mapping(
         if list_key is not None:
             if not isinstance(value, list):
                 raise ValueError(
-                    f"Expected central list at: "
-                    f"{'.'.join(current_path)}"
+                    f"Expected central list at: " f"{'.'.join(current_path)}"
                 )
 
             if key not in existing:
@@ -366,8 +355,7 @@ def merge_mapping(
 
             if not isinstance(existing[key], list):
                 raise ValueError(
-                    f"Expected local list at: "
-                    f"{'.'.join(current_path)}"
+                    f"Expected local list at: " f"{'.'.join(current_path)}"
                 )
 
             changed |= merge_keyed_list(
@@ -613,9 +601,7 @@ def render_merge_file(source, destination, template):
     if suffix in (".yml", ".yaml"):
         central = read_yaml(source)
         existing = (
-            read_yaml(destination)
-            if destination_exists
-            else deepcopy(central)
+            read_yaml(destination) if destination_exists else deepcopy(central)
         )
 
     elif suffix == ".json":
@@ -638,9 +624,7 @@ def render_merge_file(source, destination, template):
         existing,
         central,
         preserve=sync.get("preserve", []),
-        merge_preserve_existing=sync.get(
-            "merge_preserve_existing", []
-        ),
+        merge_preserve_existing=sync.get("merge_preserve_existing", []),
         merge_lists_by=sync.get("merge_lists_by", {}),
     )
 
@@ -661,8 +645,8 @@ def render_merge_file(source, destination, template):
     yaml.width = 4096
     yaml.indent(mapping=2, sequence=4, offset=2)
     yaml.explicit_start = (
-        destination.read_text(encoding="utf-8")
-        .splitlines()[0].strip() == "---"
+        destination.read_text(encoding="utf-8").splitlines()[0].strip()
+        == "---"
     )
 
     output = StringIO()
@@ -917,22 +901,16 @@ def synchronize_templates(selected, config, templates_dir):
 
         # Create, replace or merge regular files.
         if strategy in ("file", "merge-file"):
-            destination = (
-                target_dir / template["destination"]
-            ).resolve()
+            destination = (target_dir / template["destination"]).resolve()
 
             if not destination.is_relative_to(target_dir):
                 raise ValueError(f"Invalid destination: {destination}")
 
             if destination.exists() and not destination.is_file():
-                raise ValueError(
-                    f"Destination is not a file: {destination}"
-                )
+                raise ValueError(f"Destination is not a file: {destination}")
 
             if strategy == "merge-file":
-                content = render_merge_file(
-                    source, destination, template
-                )
+                content = render_merge_file(source, destination, template)
             else:
                 content = source.read_bytes()
 
