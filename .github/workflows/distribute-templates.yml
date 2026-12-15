@@ -20,11 +20,11 @@ on:
         type: choice
         options:
           - "None - Individual templates only"
-          - "General - CodeQL, Linting, SBOM, Third-Party Licenses, AGENTS.md, CONTRIBUTING.md"
-          - "GRASS - General + GRASS Manual and GRASS Test"
-          - "Python - General + Post PR Reviews and Python Publish"
-          - "Quality - CodeQL, Linting, Post PR Reviews"
-          - "Security - CodeQL, SBOM, Third-Party Licenses, SECURITY.md"
+          - "General - CodeQL, Linting, SBOM, Third-Party Licenses, AGENTS.md, CONTRIBUTING.md, Pre-commit, Renovate"
+          - "GRASS - CodeQL, GRASS Manual, GRASS Test, Linting, SBOM, Third-Party Licenses"
+          - "Python - CodeQL, Linting, Post PR Reviews, Python Publish, SBOM, Third-Party Licenses"
+          - "Quality - CodeQL, Linting, Post PR Reviews, Pre-commit"
+          - "Security - CodeQL, SBOM, Third-Party Licenses, SECURITY.md, Renovate"
           - "Collaboration - SECURITY.md, AGENTS.md, CONTRIBUTING.md"
           - "All - All templates"
 
@@ -70,17 +70,27 @@ on:
         default: false
 
       template_security_md:
-        description: "Individual - SECURITY.md"
+        description: "Individual - SECURITY.md (disabled)"
         type: boolean
         default: false
 
       template_agents_md:
-        description: "Individual - AGENTS.md"
+        description: "Individual - AGENTS.md (disabled)"
         type: boolean
         default: false
 
       template_contributing_md:
-        description: "Individual - CONTRIBUTING.md"
+        description: "Individual - CONTRIBUTING.md (disabled)"
+        type: boolean
+        default: false
+
+      template_pre_commit:
+        description: "Individual - Pre-commit"
+        type: boolean
+        default: false
+
+      template_renovate:
+        description: "Individual - Renovate"
         type: boolean
         default: false
 
@@ -125,6 +135,8 @@ jobs:
           TEMPLATE_SECURITY_MD: ${{ inputs.template_security_md }}
           TEMPLATE_AGENTS_MD: ${{ inputs.template_agents_md }}
           TEMPLATE_CONTRIBUTING_MD: ${{ inputs.template_contributing_md }}
+          TEMPLATE_PRE_COMMIT: ${{ inputs.template_pre_commit }}
+          TEMPLATE_RENOVATE: ${{ inputs.template_renovate }}
 
         shell: bash
         run: |
@@ -172,6 +184,8 @@ jobs:
           add_template_if_selected "$TEMPLATE_SECURITY_MD" security-md
           add_template_if_selected "$TEMPLATE_AGENTS_MD" agents-md
           add_template_if_selected "$TEMPLATE_CONTRIBUTING_MD" contributing-md
+          add_template_if_selected "$TEMPLATE_PRE_COMMIT" pre-commit
+          add_template_if_selected "$TEMPLATE_RENOVATE" renovate
 
           if [[ ${#SELECTED_PROFILES[@]} -eq 0 && ${#SELECTED_TEMPLATES[@]} -eq 0 ]]; then
             echo "Error: Select at least one profile or template."

@@ -3,6 +3,7 @@
 
 from copy import deepcopy
 from io import StringIO
+import json
 import os
 from pathlib import Path
 import re
@@ -222,15 +223,103 @@ def merge_missing_mapping(existing, central):
     return changed
 
 
+def merge_keyed_list(
+    existing,
+    central,
+    key,
+    preserve=(),
+    merge_preserve_existing=(),
+    merge_lists_by=None,
+    path=(),
+):
+    """Merge list items using a configurable identity key."""
+    changed = False
+    existing_items = {}
+
+    for item in existing:
+        if not isinstance(item, dict) or key not in item:
+            raise ValueError(
+                f"Expected list item with key '{key}' at: "
+                f"{'.'.join(path)}"
+            )
+
+        identity = item[key]
+
+        if not isinstance(identity, str):
+            raise ValueError(
+                f"Expected string identity at: {'.'.join(path)}"
+            )
+
+        if identity in existing_items:
+            raise ValueError(
+                f"Duplicate list identity: {identity}"
+            )
+
+        existing_items[identity] = item
+
+    central_identities = set()
+
+    for item in central:
+        if not isinstance(item, dict) or key not in item:
+            raise ValueError(
+                f"Expected list item with key '{key}' at: "
+                f"{'.'.join(path)}"
+            )
+
+        identity = item[key]
+
+        if not isinstance(identity, str):
+            raise ValueError(
+                f"Expected string identity at: {'.'.join(path)}"
+            )
+
+        if identity in central_identities:
+            raise ValueError(
+                f"Duplicate central list identity: {identity}"
+            )
+
+        central_identities.add(identity)
+
+        if identity not in existing_items:
+            new_item = deepcopy(item)
+
+            # Validate nested structures before adding new items.
+            merge_mapping(
+                new_item,
+                item,
+                preserve=preserve,
+                merge_preserve_existing=merge_preserve_existing,
+                path=path,
+                merge_lists_by=merge_lists_by,
+            )
+
+            existing.append(new_item)
+            changed = True
+
+        else:
+            changed |= merge_mapping(
+                existing_items[identity],
+                item,
+                preserve=preserve,
+                merge_preserve_existing=merge_preserve_existing,
+                path=path,
+                merge_lists_by=merge_lists_by,
+            )
+
+    return changed
+
+
 def merge_mapping(
     existing,
     central,
     preserve=(),
     merge_preserve_existing=(),
     path=(),
+    merge_lists_by=None,
 ):
-    """Merge central YAML while respecting local preservation rules."""
+    """Merge central values while respecting local preservation rules."""
 
+    merge_lists_by = merge_lists_by or {}
     protected = {tuple(item.split(".")) for item in preserve}
     preserve_existing = {
         tuple(item.split(".")) for item in merge_preserve_existing
@@ -261,9 +350,51 @@ def merge_mapping(
                 )
             continue
 
+        # Merge configured lists using their identity keys.
+        list_key = merge_lists_by.get(".".join(current_path))
+
+        if list_key is not None:
+            if not isinstance(value, list):
+                raise ValueError(
+                    f"Expected central list at: "
+                    f"{'.'.join(current_path)}"
+                )
+
+            if key not in existing:
+                existing[key] = []
+                changed = True
+
+            if not isinstance(existing[key], list):
+                raise ValueError(
+                    f"Expected local list at: "
+                    f"{'.'.join(current_path)}"
+                )
+
+            changed |= merge_keyed_list(
+                existing[key],
+                value,
+                list_key,
+                preserve=preserve,
+                merge_preserve_existing=merge_preserve_existing,
+                merge_lists_by=merge_lists_by,
+                path=current_path,
+            )
+
         # Normal merge: central values take priority.
-        if key not in existing:
-            existing[key] = deepcopy(value)
+        elif key not in existing:
+            new_value = deepcopy(value)
+
+            if isinstance(new_value, dict) and merge_lists_by:
+                merge_mapping(
+                    new_value,
+                    value,
+                    preserve=preserve,
+                    merge_preserve_existing=merge_preserve_existing,
+                    path=current_path,
+                    merge_lists_by=merge_lists_by,
+                )
+
+            existing[key] = new_value
             changed = True
 
         elif isinstance(existing[key], dict) and isinstance(value, dict):
@@ -273,12 +404,12 @@ def merge_mapping(
                 preserve,
                 merge_preserve_existing,
                 current_path,
+                merge_lists_by=merge_lists_by,
             )
 
         elif existing[key] != value:
             existing[key] = deepcopy(value)
             changed = True
-
     return changed
 
 
@@ -474,6 +605,72 @@ def render_workflow(source, existing_path, job_name, template):
     return output.getvalue().encode("utf-8")
 
 
+def render_merge_file(source, destination, template):
+    """Merge a structured file while preserving local settings."""
+    suffix = destination.suffix.lower()
+    destination_exists = destination.is_file()
+
+    if suffix in (".yml", ".yaml"):
+        central = read_yaml(source)
+        existing = (
+            read_yaml(destination)
+            if destination_exists
+            else deepcopy(central)
+        )
+
+    elif suffix == ".json":
+        central = json.loads(source.read_text(encoding="utf-8"))
+        existing = (
+            json.loads(destination.read_text(encoding="utf-8"))
+            if destination_exists
+            else deepcopy(central)
+        )
+
+    else:
+        raise ValueError(f"Unsupported file format: {destination}")
+
+    if not isinstance(central, dict) or not isinstance(existing, dict):
+        raise ValueError(f"Expected mapping in: {destination}")
+
+    sync = template.get("sync", {})
+
+    changed = merge_mapping(
+        existing,
+        central,
+        preserve=sync.get("preserve", []),
+        merge_preserve_existing=sync.get(
+            "merge_preserve_existing", []
+        ),
+        merge_lists_by=sync.get("merge_lists_by", {}),
+    )
+
+    # Keep the original template formatting when creating a file.
+    if not destination_exists:
+        return source.read_bytes()
+
+    if not changed:
+        return destination.read_bytes()
+
+    if suffix == ".json":
+        return (
+            json.dumps(existing, indent=2, ensure_ascii=False) + "\n"
+        ).encode("utf-8")
+
+    yaml = YAML()
+    yaml.preserve_quotes = True
+    yaml.width = 4096
+    yaml.indent(mapping=2, sequence=4, offset=2)
+    yaml.explicit_start = (
+        destination.read_text(encoding="utf-8")
+        .splitlines()[0].strip() == "---"
+    )
+
+    output = StringIO()
+    yaml.dump(existing, output)
+
+    return output.getvalue().encode("utf-8")
+
+
 def write_template(destination, content):
     """Write files only when their content differs."""
     if destination.is_file() and destination.read_bytes() == content:
@@ -543,6 +740,10 @@ def synchronize_templates(selected, config, templates_dir):
 
     for name in sorted(selected):
         template = config["templates"][name]
+        if not template.get("enabled", True):
+            print(f"Skipped (template disabled): {name}")
+            continue
+
         source = (templates_dir / template["source"]).resolve()
 
         if not source.is_relative_to(templates_dir):
@@ -714,17 +915,28 @@ def synchronize_templates(selected, config, templates_dir):
 
             continue
 
-        # Create or update regular files such as Markdown documents.
-        if strategy == "file":
-            destination = (target_dir / template["destination"]).resolve()
+        # Create, replace or merge regular files.
+        if strategy in ("file", "merge-file"):
+            destination = (
+                target_dir / template["destination"]
+            ).resolve()
 
             if not destination.is_relative_to(target_dir):
                 raise ValueError(f"Invalid destination: {destination}")
 
             if destination.exists() and not destination.is_file():
-                raise ValueError(f"Destination is not a file: {destination}")
+                raise ValueError(
+                    f"Destination is not a file: {destination}"
+                )
 
-            write_template(destination, source.read_bytes())
+            if strategy == "merge-file":
+                content = render_merge_file(
+                    source, destination, template
+                )
+            else:
+                content = source.read_bytes()
+
+            write_template(destination, content)
             continue
 
         raise ValueError(

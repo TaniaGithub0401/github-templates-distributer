@@ -2,7 +2,7 @@
 
 Synchronize shared GitHub Actions workflows and repository templates across repositories using [Multi-Gitter](https://github.com/lindell/multi-gitter). Templates are maintained in [mundialis/github-templates](https://github.com/mundialis/github-templates); this repository provides a GitHub Actions interface and a command-line script to distribute them.
 
-The distributor proposes changes through **pull requests**. It does not merge them. Review each PR before merging, particularly when a template replaces an existing workflow.
+The distributor proposes changes through **pull requests**. It does not merge them. Review each PR before merging, particularly when a template replaces or merges an existing file.
 
 ## Run with GitHub Actions
 
@@ -28,7 +28,7 @@ Each user runs the workflow from a personal fork of the distributor and uses the
    mundialis/grass-gis-helpers actinia-org/actinia-core
    ```
 
-4. Choose a **Profile**, individual template checkboxes, or both. For example, **Security** selects CodeQL, SBOM Vulnerability Scan and Third-Party Licenses. Choose **None - Individual templates only** to select individual templates.
+4. Choose a **Profile**, individual template checkboxes, or both. For example, **Security** selects CodeQL, SBOM Vulnerability Scan, Third-Party Licenses and Renovate. Choose **None - Individual templates only** to select individual templates.
 5. Check the repository names and selections, then click **Run workflow**.
 6. Inspect the run logs and review the generated pull requests before merging.
 
@@ -160,13 +160,13 @@ See [`config/templates.yml`](config/templates.yml) for the current configuration
 
 | Profile | Included templates |
 | --- | --- |
-| `general` | CodeQL, Linting, SBOM Vulnerability Scan, Third-Party Licenses, AGENTS.md, CONTRIBUTING.md |
-| `grass` | General workflows + GRASS Manual and GRASS Test |
-| `python` | General workflows + Post PR Reviews and Python Publish |
-| `quality` | CodeQL, Linting and Post PR Reviews |
-| `security` | CodeQL, SBOM Vulnerability Scan, Third-Party Licenses and SECURITY.md |
-| `collaboration` | SECURITY.md, AGENTS.md and CONTRIBUTING.md |
-| `all` | All workflow templates |
+| `general` | CodeQL, Linting, SBOM Vulnerability Scan, Third-Party Licenses, Pre-commit, Renovate, AGENTS.md (disabled), CONTRIBUTING.md (disabled) |
+| `grass` | CodeQL, GRASS Manual, GRASS Test, Linting, SBOM Vulnerability Scan, Third-Party Licenses |
+| `python` | CodeQL, Linting, Post PR Reviews, Python Publish, SBOM Vulnerability Scan, Third-Party Licenses |
+| `quality` | CodeQL, Linting, Post PR Reviews, Pre-commit |
+| `security` | CodeQL, SBOM Vulnerability Scan, Third-Party Licenses, Renovate, SECURITY.md (disabled) |
+| `collaboration` | SECURITY.md, AGENTS.md and CONTRIBUTING.md (all disabled) |
+| `all` | All configured templates (disabled templates are skipped) |
 
 Individual template names:
 
@@ -174,18 +174,19 @@ Individual template names:
 codeql                    grass-manual              grass-test
 linting                   post-pr-reviews           python-publish
 sbom-vulnerability-scan   third-party-licenses      security-md
-agents-md                 contributing-md
+agents-md                 contributing-md           pre-commit
+renovate
 ```
 
 ### Markdown templates (Official templates pending)
 
-The distributor supports `SECURITY.md`, `AGENTS.md`, and `CONTRIBUTING.md` through the `collaboration` profile, other configured profiles, or individual template selection.
+`SECURITY.md`, `AGENTS.md`, and `CONTRIBUTING.md` are configured but disabled (`enabled: false`) until the official templates are ready. They are skipped even when selected individually or through a profile.
 
 The `file` synchronization strategy creates missing files, leaves identical files unchanged, and replaces existing files entirely when their content differs. Repository-specific content is not preserved.
 
-## What happens to existing workflows?
+## What happens to existing files?
 
-The distributor updates only workflows matching the configured detection rules. Depending on the template, it may replace a workflow, merge selected settings, or preserve repository-specific dependency inputs. Parameterized workflows are skipped if no matching workflow exists. Replacement may also be skipped when additional jobs are detected.
+The distributor updates files according to the synchronization rules defined in [`config/templates.yml`](config/templates.yml). Depending on the template, it may create or replace files, merge existing configurations, or preserve repository-specific settings. Workflows are updated only when they match the configured detection rules. Disabled templates are skipped.
 
 Multi-Gitter uses a deterministic branch name for each selection. If a branch already exists, its default conflict strategy is to **skip** it rather than overwrite the existing branch. Re-running the same selection does not automatically update an open PR. Resolve the existing PR or branch as appropriate before applying a new update.
 

@@ -77,6 +77,7 @@ templates:
     source: common/SECURITY.md
     destination: SECURITY.md
     optional: true
+    enabled: false
     sync:
       strategy: file
 
@@ -84,6 +85,7 @@ templates:
     source: common/AGENTS.md
     destination: AGENTS.md
     optional: true
+    enabled: false
     sync:
       strategy: file
 
@@ -91,8 +93,26 @@ templates:
     source: common/CONTRIBUTING.md
     destination: CONTRIBUTING.md
     optional: true
+    enabled: false
     sync:
       strategy: file
+
+  pre-commit:
+    source: .pre-commit-config.yaml
+    destination: .pre-commit-config.yaml
+    sync:
+      strategy: merge-file
+      merge_lists_by:
+        repos: repo
+        repos.hooks: id
+
+  renovate:
+    source: renovate.json
+    destination: renovate.json
+    sync:
+      strategy: merge-file
+      preserve:
+        - extends
 
 # collections of templates
 profiles:
@@ -109,6 +129,8 @@ profiles:
       - security-md
       - agents-md
       - contributing-md
+      - pre-commit
+      - renovate
 
   general:
     templates:
@@ -118,6 +140,8 @@ profiles:
       - third-party-licenses
       - agents-md
       - contributing-md
+      - pre-commit
+      - renovate
 
   grass:
     templates:
@@ -142,6 +166,7 @@ profiles:
       - codeql
       - linting
       - post-pr-reviews
+      - pre-commit
 
   security:
     templates:
@@ -149,6 +174,7 @@ profiles:
       - sbom-vulnerability-scan
       - third-party-licenses
       - security-md
+      - renovate
 
   collaboration:
     templates:
